@@ -1,0 +1,16 @@
+name = "jyothi-infotech-store"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "public"
+
+# Cloudflare D1 Database Binding
+# Run: npx wrangler d1 create jyothi-infotech-db
+# Then replace database_id below with the ID printed by Wrangler.
+[[d1_databases]]
+binding = "DB"
+database_name = "jyothi-infotech-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+STORE_NAME = "Jyothi Infotech"
+CURRENCY = "INR"
+FREE_SHIPPING_THRESHOLD = "499"
