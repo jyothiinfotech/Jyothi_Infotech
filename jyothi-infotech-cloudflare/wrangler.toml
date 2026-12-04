@@ -8,7 +8,7 @@ pages_build_output_dir = "public"
 [[d1_databases]]
 binding = "DB"
 database_name = "jyothi-infotech-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "4b34c17a-22a0-4854-b094-76f98478b731"
 
 [vars]
 STORE_NAME = "Jyothi Infotech"
