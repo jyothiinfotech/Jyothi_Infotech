@@ -1,12 +1,9 @@
 // Cloudflare Pages Function: /api/products/:id
-// Supports GET (product details + reviews), PUT (update stock/price), DELETE
+// GET    -> Public product details + reviews
+// PUT    -> Requires super_admin or inventory_admin (update price, mrp, stock)
+// DELETE -> Requires super_admin or inventory_admin (remove product)
 
-const corsHeaders = {
-  "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
+import { corsHeaders, requireAdminRole } from "../_auth_helper.js";
 
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: corsHeaders });
@@ -42,10 +39,17 @@ export async function onRequestGet({ params, env }) {
 }
 
 export async function onRequestPut({ params, request, env }) {
+  const auth = await requireAdminRole(request, env, ["super_admin", "inventory_admin"]);
+  if (auth.error) {
+    return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers: corsHeaders });
+  }
+
   try {
     const id = Number(params.id);
     const { price, mrp, stock } = await request.json();
-    await env.DB.prepare("UPDATE products SET price = COALESCE(?, price), mrp = COALESCE(?, mrp), stock = COALESCE(?, stock) WHERE id = ?")
+    await env.DB.prepare(
+      "UPDATE products SET price = COALESCE(?, price), mrp = COALESCE(?, mrp), stock = COALESCE(?, stock) WHERE id = ?"
+    )
       .bind(price ?? null, mrp ?? null, stock ?? null, id)
       .run();
     return new Response(JSON.stringify({ success: true }), { headers: corsHeaders });
@@ -54,7 +58,12 @@ export async function onRequestPut({ params, request, env }) {
   }
 }
 
-export async function onRequestDelete({ params, env }) {
+export async function onRequestDelete({ params, request, env }) {
+  const auth = await requireAdminRole(request, env, ["super_admin", "inventory_admin"]);
+  if (auth.error) {
+    return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers: corsHeaders });
+  }
+
   try {
     const id = Number(params.id);
     await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();

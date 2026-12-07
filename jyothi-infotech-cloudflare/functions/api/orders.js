@@ -1,22 +1,35 @@
 // Cloudflare Pages Function: /api/orders
-// Supports GET (list orders), POST (checkout & stock deduction), PUT (update status)
+// GET ?mobile=9876543210 -> Customer's own order history
+// GET (no mobile)        -> All orders (requires super_admin or inventory_admin)
+// POST                   -> Customer checkout & stock deduction
+// PUT                    -> Update order shipping status (requires super_admin or inventory_admin)
 
-const corsHeaders = {
-  "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
+import { corsHeaders, requireAdminRole } from "./_auth_helper.js";
 
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: corsHeaders });
 }
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env }) {
   try {
-    const { results: orders } = await env.DB.prepare("SELECT * FROM orders ORDER BY created_at DESC LIMIT 50").all();
-    const { results: items } = await env.DB.prepare("SELECT * FROM order_items").all();
+    const url = new URL(request.url);
+    const mobile = (url.searchParams.get("mobile") || "").replace(/\D/g, "");
 
+    let orders;
+    if (mobile) {
+      const res = await env.DB.prepare("SELECT * FROM orders WHERE customer_mobile = ? ORDER BY created_at DESC LIMIT 50")
+        .bind(mobile).all();
+      orders = res.results;
+    } else {
+      const auth = await requireAdminRole(request, env, ["super_admin", "inventory_admin"]);
+      if (auth.error) {
+        return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers: corsHeaders });
+      }
+      const res = await env.DB.prepare("SELECT * FROM orders ORDER BY created_at DESC LIMIT 100").all();
+      orders = res.results;
+    }
+
+    const { results: items } = await env.DB.prepare("SELECT * FROM order_items").all();
     const itemsByOrder = {};
     for (const item of items) {
       if (!itemsByOrder[item.order_id]) itemsByOrder[item.order_id] = [];
@@ -33,9 +46,9 @@ export async function onRequestGet({ env }) {
 export async function onRequestPost({ request, env }) {
   try {
     const body = await request.json();
-    const { customer_name, customer_phone, customer_email = "", shipping_address, city, state, pincode, payment_method, coupon_code = "", items = [] } = body;
+    const { customer_name, customer_mobile, shipping_address, city, state, pincode, payment_method, coupon_code = "", items = [] } = body;
 
-    if (!customer_name || !customer_phone || !shipping_address || !pincode || !items.length) {
+    if (!customer_name || !customer_mobile || !shipping_address || !pincode || !items.length) {
       return new Response(JSON.stringify({ error: "Incomplete order details" }), { status: 400, headers: corsHeaders });
     }
 
@@ -66,9 +79,9 @@ export async function onRequestPost({ request, env }) {
 
     const statements = [
       env.DB.prepare(
-        `INSERT INTO orders (id, customer_name, customer_phone, customer_email, shipping_address, city, state, pincode, payment_method, coupon_code, subtotal, discount, delivery_fee, total)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(orderId, customer_name, customer_phone, customer_email, shipping_address, city, state, pincode, payment_method, code, subtotal, discount, deliveryFee, total),
+        `INSERT INTO orders (id, customer_mobile, customer_name, shipping_address, city, state, pincode, payment_method, coupon_code, subtotal, discount, delivery_fee, total)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(orderId, customer_mobile, customer_name, shipping_address, city, state, pincode, payment_method, code, subtotal, discount, deliveryFee, total),
     ];
 
     for (const item of verifiedItems) {
@@ -81,7 +94,6 @@ export async function onRequestPost({ request, env }) {
     }
 
     await env.DB.batch(statements);
-
     return new Response(JSON.stringify({ success: true, orderId, total }), { status: 201, headers: corsHeaders });
   } catch (err) {
     return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: corsHeaders });
@@ -89,6 +101,11 @@ export async function onRequestPost({ request, env }) {
 }
 
 export async function onRequestPut({ request, env }) {
+  const auth = await requireAdminRole(request, env, ["super_admin", "inventory_admin"]);
+  if (auth.error) {
+    return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers: corsHeaders });
+  }
+
   try {
     const { orderId, status } = await request.json();
     const allowed = ["Processing", "Shipped", "Delivered", "Cancelled"];

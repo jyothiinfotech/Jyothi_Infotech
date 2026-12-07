@@ -1,12 +1,8 @@
 // Cloudflare Pages Function: /api/products
-// Supports GET (list/search/filter/sort) and POST (create new product)
+// GET  -> Public product catalog (search, category, sort)
+// POST -> Requires super_admin or inventory_admin
 
-const corsHeaders = {
-  "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
+import { corsHeaders, requireAdminRole } from "./_auth_helper.js";
 
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: corsHeaders });
@@ -59,6 +55,11 @@ export async function onRequestGet({ request, env }) {
 }
 
 export async function onRequestPost({ request, env }) {
+  const auth = await requireAdminRole(request, env, ["super_admin", "inventory_admin"]);
+  if (auth.error) {
+    return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers: corsHeaders });
+  }
+
   try {
     const body = await request.json();
     const { title, brand, category, price, mrp, stock = 10, image = "/assets/laptop.jpg", highlights = [], specs = {}, description = "" } = body;
