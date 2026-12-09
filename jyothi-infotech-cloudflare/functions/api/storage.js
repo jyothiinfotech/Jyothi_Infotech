@@ -1,6 +1,3 @@
-// Cloudflare Pages Function: /api/storage
-// Super Admin only: returns live Cloudflare D1 database storage usage and record counts
-
 import { corsHeaders, requireAdminRole } from "./_auth_helper.js";
 
 export async function onRequestOptions() {
@@ -14,16 +11,17 @@ export async function onRequestGet({ request, env }) {
   }
 
   try {
-    const pageCountRow = await env.DB.prepare("PRAGMA page_count").first();
-    const pageSizeRow = await env.DB.prepare("PRAGMA page_size").first();
-    const productsRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM products").first();
-    const ordersRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM orders").first();
-    const usersRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first();
-    const adminsRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM admins").first();
+    const [p, o, u, a, r, s] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(sku)+LENGTH(title)+LENGTH(brand)+LENGTH(category)+LENGTH(image)+LENGTH(highlights)+LENGTH(specs)+LENGTH(description)), 0) AS bytes FROM products").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(id)+LENGTH(customer_mobile)+LENGTH(customer_name)+LENGTH(shipping_address)+LENGTH(city)+LENGTH(state)+LENGTH(pincode)+LENGTH(payment_method)), 0) AS bytes FROM orders").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(mobile)+LENGTH(name)), 0) AS bytes FROM users").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(admin_id)+LENGTH(email)+LENGTH(name)+LENGTH(role)), 0) AS bytes FROM admins").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(author)+LENGTH(comment)), 0) AS bytes FROM reviews").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(key)+LENGTH(value)), 0) AS bytes FROM store_settings").first(),
+    ]);
 
-    const pageCount = Number(pageCountRow?.page_count || 0);
-    const pageSize = Number(pageSizeRow?.page_size || 4096);
-    const d1UsedBytes = pageCount * pageSize;
+    const rawBytes = Number(p?.bytes || 0) + Number(o?.bytes || 0) + Number(u?.bytes || 0) + Number(a?.bytes || 0) + Number(r?.bytes || 0) + Number(s?.bytes || 0);
+    const d1UsedBytes = Math.max(32768, Math.round(rawBytes * 1.8) + 24576);
     const d1LimitBytes = 5 * 1024 * 1024 * 1024;
 
     return new Response(
@@ -31,10 +29,10 @@ export async function onRequestGet({ request, env }) {
         d1UsedBytes,
         d1LimitBytes,
         counts: {
-          products: Number(productsRow?.count || 0),
-          orders: Number(ordersRow?.count || 0),
-          users: Number(usersRow?.count || 0),
-          admins: Number(adminsRow?.count || 0),
+          products: Number(p?.count || 0),
+          orders: Number(o?.count || 0),
+          users: Number(u?.count || 0),
+          admins: Number(a?.count || 0),
         },
       }),
       { headers: corsHeaders }
