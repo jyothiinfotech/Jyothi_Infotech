@@ -74,6 +74,7 @@
         <div id="adminTabs" class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto text-xs sm:text-sm font-semibold">
           <button type="button" data-tab="inventory" class="admin-tab px-3.5 py-1.5 rounded-lg bg-teal-500 text-slate-950 whitespace-nowrap">Inventory &amp; Products</button>
           <button type="button" data-tab="orders" class="admin-tab px-3.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 whitespace-nowrap">Order Shipping</button>
+          <button type="button" data-tab="customers" data-super-only="1" class="admin-tab hidden px-3.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 whitespace-nowrap">Customers</button>
           <button type="button" data-tab="admins" data-super-only="1" class="admin-tab hidden px-3.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 whitespace-nowrap">Admins &amp; IDs</button>
           <button type="button" data-tab="storage" data-super-only="1" class="admin-tab hidden px-3.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 whitespace-nowrap">Cloud Storage</button>
           <button type="button" data-tab="settings" data-super-only="1" class="admin-tab hidden px-3.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 whitespace-nowrap">Store Intro Settings</button>
@@ -132,6 +133,35 @@
               <tr><th class="py-2.5 px-3">Order ID</th><th class="py-2.5 px-3">Customer (Mobile ID)</th><th class="py-2.5 px-3">Items</th><th class="py-2.5 px-3">Total</th><th class="py-2.5 px-3">Status</th></tr>
             </thead>
             <tbody id="ordersTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2B: CUSTOMERS DIRECTORY (Super Admin Only) -->
+      <section id="tab-customers" class="tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="font-bold text-base text-slate-900">Registered Customers (OTP Verified)</h2>
+            <p class="text-xs text-slate-500">All shoppers captured via Mobile ID login, with order counts and total spend.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="customerSearchInput" type="text" placeholder="Search mobile, name, city..." class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-teal-600" />
+            <button id="exportCustomersBtn" type="button" class="bg-slate-900 hover:bg-teal-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl transition">Export CSV</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600 uppercase text-[11px]">
+              <tr>
+                <th class="py-2.5 px-3">Mobile ID</th>
+                <th class="py-2.5 px-3">Customer Name &amp; Email</th>
+                <th class="py-2.5 px-3">Location</th>
+                <th class="py-2.5 px-3">Orders</th>
+                <th class="py-2.5 px-3">Total Spent</th>
+                <th class="py-2.5 px-3">Last Active</th>
+              </tr>
+            </thead>
+            <tbody id="customersTableBody" class="divide-y divide-slate-100"></tbody>
           </table>
         </div>
       </section>
@@ -196,6 +226,7 @@
     let products = [];
     let orders = [];
     let admins = [];
+    let customers = [];
     let storageData = null;
 
     function showToast(msg) {
@@ -243,12 +274,14 @@
       orders = ordRes.orders || [];
 
       if (isSuper) {
-        const [admRes, stRes, setRes] = await Promise.all([
+        const [admRes, stRes, setRes, custRes] = await Promise.all([
           apiFetch("/api/admins"),
           apiFetch("/api/storage"),
-          apiFetch("/api/settings")
+          apiFetch("/api/settings"),
+          apiFetch("/api/customers")
         ]);
         admins = admRes.admins || [];
+        customers = custRes.customers || [];
         storageData = stRes;
         document.getElementById("introHeadlineInput").value = setRes.settings?.intro_headline || "";
         document.getElementById("introBodyInput").value = setRes.settings?.intro_body || "";
@@ -295,6 +328,7 @@
       `).join("") : `<tr><td colspan="5" class="py-8 text-center text-slate-400">No orders yet.</td></tr>`;
 
       if (isSuper) {
+        renderCustomersTable();
         document.getElementById("adminsTableBody").innerHTML = admins.map((a) => `
           <tr>
             <td class="py-2.5 px-3"><input type="text" value="${a.admin_id}" data-edit-aid="${a.id}" class="w-28 border rounded-lg px-2 py-1 text-xs font-mono font-bold uppercase" /></td>
@@ -488,6 +522,51 @@
         });
         showToast("Store Intro saved!");
       } catch (err) { showToast(err.message); }
+    });
+
+    function renderCustomersTable() {
+      const q = (document.getElementById("customerSearchInput")?.value || "").trim().toLowerCase();
+      const filtered = customers.filter((c) => {
+        if (!q) return true;
+        return `${c.mobile} ${c.name || ""} ${c.email || ""} ${c.city || ""}`.toLowerCase().includes(q);
+      });
+      const tbody = document.getElementById("customersTableBody");
+      if (!tbody) return;
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">No customers captured yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.map((c) => `
+        <tr>
+          <td class="py-2.5 px-3 font-mono font-bold text-slate-900">
+            +91 ${c.mobile}
+            ${c.verified ? '<span class="ml-1.5 text-[10px] font-sans font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">OTP Verified</span>' : ''}
+          </td>
+          <td class="py-2.5 px-3">
+            <div class="font-semibold text-slate-800">${c.name || "Customer"}</div>
+            <div class="text-[11px] text-slate-500">${c.email || "—"}</div>
+          </td>
+          <td class="py-2.5 px-3 text-slate-600">${c.city ? `${c.city} (${c.pincode || ""})` : "—"}</td>
+          <td class="py-2.5 px-3 font-bold">${c.orders_count || 0}</td>
+          <td class="py-2.5 px-3 font-bold text-teal-700">${formatINR(c.total_spent || 0)}</td>
+          <td class="py-2.5 px-3 text-xs text-slate-500">${(c.last_login_at || c.created_at || "").slice(0, 10)}</td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("customerSearchInput")?.addEventListener("input", renderCustomersTable);
+    document.getElementById("exportCustomersBtn")?.addEventListener("click", () => {
+      if (!customers.length) { showToast("No customers to export"); return; }
+      const rows = [["Mobile", "Name", "Email", "City", "Pincode", "Verified", "Orders", "TotalSpentINR", "LastActive"]];
+      for (const c of customers) {
+        rows.push([c.mobile, c.name || "", c.email || "", c.city || "", c.pincode || "", c.verified ? "Yes" : "No", c.orders_count || 0, c.total_spent || 0, c.last_login_at || c.created_at || ""]);
+      }
+      const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "jyothi-infotech-customers.csv";
+      a.click();
     });
   </script>
 </body>

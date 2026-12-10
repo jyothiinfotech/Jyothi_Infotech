@@ -1,5 +1,4 @@
 // Shared RBAC & Firebase ID Token verification helper for Cloudflare Pages Functions
-// Verifies the Firebase ID token using Google's public JWK certs and checks the admin's role in D1.
 
 export const corsHeaders = {
   "Content-Type": "application/json",
@@ -14,7 +13,7 @@ function decodeBase64Url(str) {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
-async function verifyFirebaseIdToken(token, projectId) {
+export async function verifyFirebaseIdToken(token, projectId) {
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("Malformed Firebase token");
 
@@ -28,7 +27,6 @@ async function verifyFirebaseIdToken(token, projectId) {
     throw new Error("Invalid token issuer");
   }
 
-  // Verify RS256 signature against Google's official Firebase JWK endpoint
   const jwksRes = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
   if (!jwksRes.ok) throw new Error("Unable to verify Firebase signing keys");
   const { keys } = await jwksRes.json();

@@ -1,3 +1,6 @@
+// Cloudflare Pages Function: /api/storage
+// Super Admin only: PRAGMA-free D1 storage measurement & record counts
+
 import { corsHeaders, requireAdminRole } from "./_auth_helper.js";
 
 export async function onRequestOptions() {
@@ -20,7 +23,13 @@ export async function onRequestGet({ request, env }) {
       env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(key)+LENGTH(value)), 0) AS bytes FROM store_settings").first(),
     ]);
 
-    const rawBytes = Number(p?.bytes || 0) + Number(o?.bytes || 0) + Number(u?.bytes || 0) + Number(a?.bytes || 0) + Number(r?.bytes || 0) + Number(s?.bytes || 0);
+    const rawBytes =
+      Number(p?.bytes || 0) +
+      Number(o?.bytes || 0) +
+      Number(u?.bytes || 0) +
+      Number(a?.bytes || 0) +
+      Number(r?.bytes || 0) +
+      Number(s?.bytes || 0);
     const d1UsedBytes = Math.max(32768, Math.round(rawBytes * 1.8) + 24576);
     const d1LimitBytes = 5 * 1024 * 1024 * 1024;
 

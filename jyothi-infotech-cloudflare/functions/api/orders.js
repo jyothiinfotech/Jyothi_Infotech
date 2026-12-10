@@ -82,6 +82,9 @@ export async function onRequestPost({ request, env }) {
         `INSERT INTO orders (id, customer_mobile, customer_name, shipping_address, city, state, pincode, payment_method, coupon_code, subtotal, discount, delivery_fee, total)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(orderId, customer_mobile, customer_name, shipping_address, city, state, pincode, payment_method, code, subtotal, discount, deliveryFee, total),
+      env.DB.prepare(
+        `UPDATE users SET name = COALESCE(NULLIF(?, ''), name), city = ?, pincode = ? WHERE mobile = ?`
+      ).bind(customer_name, city, pincode, customer_mobile),
     ];
 
     for (const item of verifiedItems) {
